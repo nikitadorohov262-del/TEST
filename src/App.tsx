@@ -87,18 +87,24 @@ function App() {
         {!isLoading && result !== null && !trouble &&(
           <div>
             <h2 className="fade-in">Ваш ответ</h2>
+            
+            <h3>Резюме встречи: </h3>
 
             <p className="fade-in">{result.summary}</p>
-            { result.tasks.length > 0 && (
-            <ul className="fade-in">
-              {result.tasks.map((task, index) =>(
-                <li className="fade-in" key={index} style={{ animationDelay: `${index * 0.1}s` }}>
-                  <strong>{task.title}</strong> - {task.assignee}
-                </li>
-              ))}
-            </ul>
-            )}
-          </div>
+
+            { result.tasks.length > 0 ? (
+              <div>
+                <h3>Задачи: </h3>
+                <ul className="fade-in">
+                  {result.tasks.map((task, index) =>(
+                    <li className="fade-in" key={index} style={{ animationDelay: `${index * 0.1}s` }}>
+                      <strong>{task.title}</strong> {task.assignee !== "" ? (`- ${task.assignee}`) : ("")}
+                    </li>
+                  ))}
+                </ul>
+             </div>
+            ): <div><h3>Задач нет</h3></div>}
+          </div>      
         )}
 
         {trouble &&(<h2 className="fade-in">{trouble}</h2>)}
