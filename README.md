@@ -1,32 +1,88 @@
-# React + TypeScript + Vite
+# AI Meeting Summarizer
 
-This template provides a minimal setup to get React working in Vite with HMR and some Oxlint rules.
+Веб-приложение для автоматического резюмирования расшифровок рабочих встреч. Пользователь вставляет текст разговора и получает структурированный результат в двух разделах: краткое резюме встречи и список задач с ответственными и сроками (только если они реально звучали на встрече).
 
-Currently, two official plugins are available:
+* **Рабочее приложение (Vercel):** https://test-zeta-opal-33.vercel.app
+* **Видео-презентация:** `[Вставь ссылку на видео]`
 
-- [@vitejs/plugin-react](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react) uses [Oxc](https://oxc.rs)
-- [@vitejs/plugin-react-swc](https://github.com/vitejs/vite-plugin-react/blob/main/packages/plugin-react-swc) uses [SWC](https://swc.rs/)
+## Стек технологий
 
-## React Compiler
+* **Frontend:** React, TypeScript, Vite, CSS (кастомные анимации и адаптивная вёрстка)
+* **Backend:**
+  * В продакшне: Vercel Serverless Functions (`api/summarize.js`)
+  * Для локальной разработки: Node.js, Express (`server.js`), `cors`, `express-rate-limit`, `dotenv`
+* **LLM API:** модель от OpenAI (`openai/gpt-oss-120b`) через OpenAI-совместимый Groq API
 
-The React Compiler is not enabled on this template because of its impact on dev & build performances. To add it, see [this documentation](https://react.dev/learn/react-compiler/installation).
+## Переменные окружения
 
-## Expanding the Oxlint configuration
+Для работы приложения требуется файл `.env` в корне проекта (ориентир — `.env.example`):
 
-If you are developing a production application, we recommend enabling type-aware lint rules by installing `tsrs` and editing `.oxlintrc.json`:
+| Переменная | Описание |
+| ----- | ----- |
+| `API_KEY` | Секретный API-ключ от [Groq Console](https://console.groq.com/) для доступа к LLM |
 
-```json
-{
-  "$schema": "./node_modules/oxlint/configuration_schema.json",
-  "plugins": ["react", "typescript", "oxc"],
-  "options": {
-    "typeAware": true
-  },
-  "rules": {
-    "react/rules-of-hooks": "error",
-    "react/only-export-components": ["warn", { "allowConstantExport": true }]
-  }
-}
+> При деплое на Vercel переменную `API_KEY` необходимо добавить в разделе **Settings $\rightarrow$ Environment Variables**.
+
+## Локальный запуск
+
+### 1. Клонирование и установка зависимостей
+
+```
+git clone [Вставь ссылку на репозиторий GitHub]
+cd [название-папки-проекта]
+npm install
 ```
 
-See the [Oxlint rules documentation](https://oxc.rs/docs/guide/usage/linter/rules) for the full list of rules and categories.
+### 2. Настройка переменных окружения
+
+Создайте файл `.env` в корне проекта и добавьте ключ:
+
+```
+API_KEY=your_groq_api_key_here
+```
+
+### 3. Запуск приложения
+
+Откройте **два терминала** в корне проекта:
+
+**Терминал 1 — локальный бэкенд (порт `3001`):**
+
+```
+node server.js
+```
+
+**Терминал 2 — фронтенд (порт `5173`):**
+
+```
+npm run dev
+```
+
+После запуска откройте в браузере `http://localhost:5173`. Запросы на `/api/summarize` автоматически проксируются через настройки Vite на локальный сервер.
+
+## Принятые технические решения
+
+* **Сервер-посредник вместо прямых запросов из браузера (`api/summarize.js` / `server.js`):**
+  Все запросы к LLM проходят через бэкенд, чтобы не раскрывать `API_KEY` на клиенте, контролировать системный промпт и валидировать входящие и исходящие данные.
+* **Выбор LLM и провайдера:**
+  Используется OpenAI-совместимый API через Groq (`openai/gpt-oss-120b`) ради быстрого отклика и простого запуска без платного биллинга. Архитектура не привязана жёстко к провайдеру: переключение на прямой OpenAI или DeepSeek API выполняется заменой URL, имени модели и `API_KEY` без изменения остальной логики.
+* **Строгий JSON-контракт и защита от галлюцинаций:**
+  В запросе используется `response_format: { type: "json_object" }`, а в системном промпте жёстко заданы правила: не выдумывать ответственных и не переносить общую дату релиза на отдельные задачи. После `JSON.parse` сервер дополнительно проверяет структуру ответа (`typeof parsed.summary === "string"` и `Array.isArray(parsed.tasks)`), чтобы фронтенд не падал при неожиданном ответе модели.
+* **Двухуровневая валидация и устойчивость:**
+  * На фронтенде: проверка пустого ввода и пробелов до отправки, блокировка кнопки на время запроса (`disabled={isLoading}`), сохранение введённого текста при ошибке, понятные сообщения при сбоях сети.
+  * На бэкенде: проверка типа (`typeof`), пустой строки, наличия букв через `RegExp`, длины текста (10–15 000 символов), защита от промпт-инъекций, ограничение CORS по `origin` и `express-rate-limit` в локальном сервере.
+* **Единый деплой на Vercel:**
+  Фронтенд и Serverless-функция работают на одном домене — без «холодного старта» и лишних проблем с CORS в продакшне.
+
+## Ограничения текущей версии
+
+* **Нет сохранения истории:** результат хранится только в состоянии React и сбрасывается после обновления страницы.
+* **Ограничение на объём текста:** максимум 15 000 символов за один запрос.
+* **Rate limiting в Serverless:** локальный `server.js` ограничивает частоту запросов через `express-rate-limit` в памяти, но в serverless-функции на Vercel нет общего хранилища в памяти между запусками.
+* **Зависимость от внешнего API:** скорость и доступность сервиса зависят от лимитов Groq API.
+
+## Что бы улучшил при наличии большего времени
+
+* **История встреч:** сохранение прошлых разборов в `localStorage` или базе данных.
+* **Экспорт результата:** кнопка быстрого копирования и выгрузка резюме/задач в Markdown.
+* **Загрузка файлов и аудио:** импорт `.txt`/`.docx` и автоматическая транскрибация аудиозаписей созвонов.
+* **Надёжность продакшна:** добавление таймаутов (`AbortController`), стриминга ответа и распределённого rate limiting (например, через Redis / Upstash).
